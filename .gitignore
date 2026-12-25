@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+
+# Secrets / local config
+.env
+.env.*
+
+# Datasets: never commit (licenses are research-only)
+data/*
+!data/README.md
+
+# Artifacts: checkpoints, embeddings, indexes
+artifacts/*
+!artifacts/.gitkeep
+
+# OS
+Thumbs.db
+.DS_Store

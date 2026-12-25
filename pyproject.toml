@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sketch2photo"
+version = "0.1.0"
+description = "Cross-domain sketch-to-photo face retrieval: embedding, metric learning, vector search"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "pandas",
+    "pillow",
+    "opencv-python-headless",
+    "scikit-learn",
+    "matplotlib",
+    "tqdm",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+# Local CPU development: data wrangling + tests
+dev = [
+    "pytest>=8",
+]
+# Training on Kaggle / GPU machine (Phase 2+)
+train = [
+    "torch>=2.1",
+    "torchvision>=0.16",
+    "timm>=0.9",
+    "albumentations>=1.4",
+]
+# Serving stack (Phase 5)
+serve = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "python-multipart",
+    "psycopg[binary]>=3.1",
+    "pgvector>=0.2.5",
+    "torch>=2.1",
+    "torchvision>=0.16",
+    "facenet-pytorch>=2.6",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

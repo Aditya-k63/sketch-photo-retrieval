@@ -1,0 +1,39 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: sketch2photo
+      POSTGRES_PASSWORD: sketch2photo
+      POSTGRES_DB: sketch2photo
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sketch2photo -d sketch2photo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    environment:
+      VECTOR_BACKEND: pgvector
+      DATABASE_URL: postgresql://sketch2photo:sketch2photo@db:5432/sketch2photo
+      FS2K_ROOT: /data/FS2K
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      # Model weights + embeddings (gitignored); see artifacts required in README
+      - ./artifacts:/app/artifacts:ro
+      # Point FS2K_ROOT at your extracted FS2K folder if it is not D:/FS2K
+      - ${FS2K_ROOT:-D:/FS2K}:/data/FS2K:ro
+    restart: unless-stopped
+
+volumes:
+  pgdata:
