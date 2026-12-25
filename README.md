@@ -63,12 +63,15 @@ sketch-photo-retrieval/
 │   ├── data/                 data layer (Kaggle notebook phase)
 │   ├── models/               model definitions (Kaggle notebook phase)
 │   └── eval/                 retrieval metrics (Kaggle notebook phase)
-├── scripts/seed_pgvector.py  manual pgvector seeding
+├── scripts/
+│   ├── seed_pgvector.py      manual pgvector seeding
+│   └── deploy_hf_space.py    publish the demo to Hugging Face Spaces
+├── deploy/hf-space/          Space README (front-matter) + Dockerfile
 ├── docker/Dockerfile         CPU inference image
 ├── docker-compose.yml        api + pgvector Postgres
 ├── artifacts/                best_arcface.pt, embeddings npz, metrics.json (gitignored)
 ├── data/                     FS2K dataset (gitignored; see data/README.md)
-└── tests/                    path, store, and preprocessing-parity tests
+└── tests/                    path, store, preprocessing-parity, deploy tests
 ```
 
 ## Artifacts required for serving
@@ -97,11 +100,47 @@ uvicorn sketch2photo.serving.app:app --host 127.0.0.1 --port 8000
 ```
 
 Open `http://127.0.0.1:8000`, upload a sketch, and see the top-5 photos.
+Photo serving auto-enables when `FS2K_ROOT` exists; force it with `SERVE_PHOTOS=1` or
+turn it off with `SERVE_PHOTOS=0` (the UI then shows identity + similarity cards).
 Smoke-test from PowerShell:
 
 ```powershell
 curl.exe -s -X POST "http://127.0.0.1:8000/search?top_k=5" -F "file=@D:\FS2K\sketch\sketch1\sketch0110.jpg"
 ```
+
+## Public demo — Hugging Face Spaces (Docker SDK)
+
+The Space is a **public, licence-safe deployment (Option A)**: it serves the fine-tuned
+model + precomputed test embeddings + metrics, and returns matched identities and cosine
+similarities only. FS2K gallery photos are **not** redistributed, so `photo_url` is `null`
+and `/photo/...` returns 404 there.
+
+One-time / repeat deploy (needs a Hugging Face account and `hf auth login`, or `HF_TOKEN`):
+
+```powershell
+pip install -e ".[dev,serve,deploy]"
+hf auth login                      # paste a Write token from huggingface.co/settings/tokens
+python scripts\deploy_hf_space.py  # creates/updates <user>/sketch-photo-retrieval
+```
+
+`deploy_hf_space.py` validates the local artifacts, assembles `build/hf-space/`
+(`deploy/hf-space/README.md` + `Dockerfile`, `src/`, `pyproject.toml`, `artifacts/`),
+creates the Space, uploads the folder (weights via HF LFS) and prints the app URL.
+Hugging Face then builds the image in the cloud and redeploys on every upload — push
+again with the same command to publish an update. `--staging-only` just prepares the
+folder; `--repo-id` / `--private` override the target.
+
+Call it when needed (app URL is printed by the script; free Spaces cold-start in
+~30–60 s after idling):
+
+```powershell
+curl.exe -s -X POST "https://<user>-sketch-photo-retrieval.hf.space/search?top_k=5" `
+  -F "file=@D:\FS2K\sketch\sketch1\sketch0970.jpg"
+```
+
+- UI at `/`, Swagger at `/docs`, `GET /health`, `GET /metrics`
+- Space image runs `VECTOR_BACKEND=memory` and `SERVE_PHOTOS=0`; artifacts are baked into
+  the image at build time (no runtime download)
 
 ## Run with Docker + pgvector
 

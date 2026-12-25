@@ -90,3 +90,21 @@ def test_index_agrees_with_saved_embeddings_for_a_hit() -> None:
 
     hits = index.search(data["sketch_embs"][hit_idx], top_k=1)
     assert hits[0].identity == ids[hit_idx]
+
+
+def test_photos_available_env_override(monkeypatch, tmp_path) -> None:
+    from sketch2photo.serving import app as app_module
+
+    monkeypatch.setenv("FS2K_ROOT", str(tmp_path / "missing"))
+    monkeypatch.delenv("SERVE_PHOTOS", raising=False)
+    assert app_module.photos_available() is False
+
+    monkeypatch.setenv("FS2K_ROOT", str(tmp_path))
+    assert app_module.photos_available() is True
+
+    monkeypatch.setenv("SERVE_PHOTOS", "0")
+    assert app_module.photos_available() is False
+
+    monkeypatch.setenv("SERVE_PHOTOS", "1")
+    assert app_module.photos_available() is True
+

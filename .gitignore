@@ -18,6 +18,9 @@ venv/
 data/*
 !data/README.md
 
+# Build / staging
+build/
+
 # Artifacts: checkpoints, embeddings, indexes
 artifacts/*
 !artifacts/.gitkeep

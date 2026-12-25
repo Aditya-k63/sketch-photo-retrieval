@@ -5,6 +5,9 @@ Environment variables:
     DATABASE_URL    pgvector DSN, e.g. postgresql://sketch2photo:sketch2photo@db:5432/sketch2photo
     FS2K_ROOT       extracted FS2K folder used to serve the matched gallery photos
                     (default: D:\\FS2K)
+    SERVE_PHOTOS    "1" to serve FS2K gallery photos, "0" to disable. Default: auto
+                    (enabled only when FS2K_ROOT exists). The public Hugging Face
+                    Space disables it because FS2K images are research-only.
 """
 
 from __future__ import annotations
@@ -40,7 +43,7 @@ class SearchResult(BaseModel):
     identity: str
     similarity: float
     style: int | None = None
-    photo_url: str
+    photo_url: str | None = None
 
 
 class SearchResponse(BaseModel):
@@ -64,6 +67,19 @@ def get_store():
         ensure_pgvector_seeded(dsn, EMBEDDINGS_NPZ)
         return "pgvector", PgVectorPhotoStore(dsn)
     raise ValueError(f"Unknown VECTOR_BACKEND={backend!r}")
+
+
+def photos_available() -> bool:
+    """Whether matched gallery photos can be served from FS2K_ROOT.
+
+    FS2K images are research-only and are NOT redistributed with the public
+    Hugging Face Space, so photo serving auto-disables when FS2K_ROOT is
+    missing. Override explicitly with SERVE_PHOTOS=1 or SERVE_PHOTOS=0.
+    """
+    override = os.environ.get("SERVE_PHOTOS")
+    if override is not None:
+        return override.strip().lower() in {"1", "true", "yes", "on"}
+    return Path(os.environ.get("FS2K_ROOT", r"D:\FS2K")).is_dir()
 
 
 def photo_file(identity: str) -> Path | None:
@@ -110,6 +126,7 @@ def health() -> dict:
         "backend": backend,
         "gallery_size": gallery,
         "device": str(get_encoder().device),
+        "photos": photos_available(),
     }
 
 
@@ -137,13 +154,14 @@ async def search(
     backend, store = get_store()
     query_embedding = get_encoder().embed_image(image)
     hits = store.search(query_embedding, top_k=top_k)
+    show_photos = photos_available()
     results = [
         SearchResult(
             rank=i + 1,
             identity=hit.identity,
             similarity=hit.similarity,
             style=hit.style,
-            photo_url=f"/photo/{hit.identity}",
+            photo_url=f"/photo/{hit.identity}" if show_photos else None,
         )
         for i, hit in enumerate(hits)
     ]
@@ -152,6 +170,12 @@ async def search(
 
 @app.get("/photo/{identity:path}")
 def photo(identity: str) -> FileResponse:
+    if not photos_available():
+        raise HTTPException(
+            status_code=404,
+            detail="Photo serving is disabled on this deployment "
+            "(FS2K images are not redistributed).",
+        )
     path = photo_file(identity)
     if path is None:
         raise HTTPException(

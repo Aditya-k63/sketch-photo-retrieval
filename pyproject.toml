@@ -42,6 +42,10 @@ serve = [
     "torchvision>=0.16",
     "facenet-pytorch>=2.6",
 ]
+# Publishing the demo to Hugging Face Spaces
+deploy = [
+    "huggingface_hub>=0.25",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
