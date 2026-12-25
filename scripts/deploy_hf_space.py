@@ -1,14 +1,21 @@
-"""Publish the public demo (Option A) to Hugging Face Spaces with the Docker SDK.
+"""Publish the public demo (Option A) to Hugging Face Spaces (Gradio SDK).
+
+Why Gradio: Hugging Face now requires a PRO subscription to create Docker or
+Gradio Spaces on free CPU hardware, but free accounts in good standing can host
+up to two Gradio Spaces on ZeroGPU. This app runs inference on CPU there, so it
+does not use the ZeroGPU quota.
 
 What gets uploaded to the Space repo (separate from the GitHub repo):
-    README.md      <- deploy/hf-space/README.md (HF front-matter)
-    Dockerfile     <- deploy/hf-space/Dockerfile
-    pyproject.toml
-    src/           <- package source (no __pycache__)
-    artifacts/     <- best_arcface.pt, test_embeddings_finetuned.npz, metrics.json
+    README.md         <- deploy/hf-space/README.md (HF front-matter, sdk: gradio)
+    app.py            <- deploy/hf-space/app.py (Gradio UI + API endpoint /search)
+    requirements.txt  <- deploy/hf-space/requirements.txt (zerogpu-compatible torch pin;
+                         facenet-pytorch is installed --no-deps at startup in app.py
+                         because its metadata pins torch<2.3.0)
+    src/              <- package source (no __pycache__)
+    artifacts/        <- best_arcface.pt, test_embeddings_finetuned.npz, metrics.json
 
 Only precomputed embeddings + model weights are uploaded. Raw FS2K images are
-never uploaded (research-only licence); SERVE_PHOTOS=0 is baked into the image.
+never uploaded (research-only licence).
 
 Usage (after `hf auth login` or with HF_TOKEN set):
     python scripts/deploy_hf_space.py
@@ -25,6 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DEPLOY_DIR = ROOT / "deploy" / "hf-space"
 STAGING_DIR = ROOT / "build" / "hf-space"
+SPACE_HARDWARE = "zero-a10g"  # free-tier-eligible Gradio hardware; app uses CPU
 ARTIFACTS = (
     "best_arcface.pt",
     "test_embeddings_finetuned.npz",
@@ -35,6 +43,7 @@ MIN_SIZE_MB = {
     "best_arcface.pt": 50.0,
     "test_embeddings_finetuned.npz": 1.0,
 }
+DEPLOY_FILES = ("README.md", "app.py", "requirements.txt")
 
 
 def validate_artifacts(artifacts_dir: Path = ROOT / "artifacts") -> None:
@@ -58,9 +67,8 @@ def build_staging(
         shutil.rmtree(staging_dir)
     staging_dir.mkdir(parents=True)
 
-    for name in ("README.md", "Dockerfile"):
+    for name in DEPLOY_FILES:
         shutil.copy2(DEPLOY_DIR / name, staging_dir / name)
-    shutil.copy2(ROOT / "pyproject.toml", staging_dir / "pyproject.toml")
     shutil.copytree(
         ROOT / "src",
         staging_dir / "src",
@@ -99,7 +107,8 @@ def upload_space(repo_id: str, staging_dir: Path, private: bool) -> None:
     api.create_repo(
         repo_id=repo_id,
         repo_type="space",
-        space_sdk="docker",
+        space_sdk="gradio",
+        space_hardware=SPACE_HARDWARE,
         private=private,
         exist_ok=True,
     )
@@ -107,7 +116,7 @@ def upload_space(repo_id: str, staging_dir: Path, private: bool) -> None:
         folder_path=str(staging_dir),
         repo_id=repo_id,
         repo_type="space",
-        commit_message="Deploy sketch-to-photo retrieval demo (artifacts only, no FS2K photos)",
+        commit_message="Deploy Gradio sketch-to-photo retrieval demo (artifacts only, no FS2K photos)",
     )
     print(f"space: https://huggingface.co/spaces/{repo_id}")
     print(f"app:   {app_url(repo_id)}")

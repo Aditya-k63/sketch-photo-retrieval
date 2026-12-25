@@ -1,0 +1,11 @@
+# Gradio SDK Spaces on ZeroGPU preinstall torch 2.13.0 (see the base image build),
+# and Gradio itself is locked via `sdk_version` in README.md, so it must not be
+# listed here. CPU-only wheels (+cpu) are rejected by ZeroGPU's CONFIG check.
+# torchvision 0.28.0 is the release paired with torch 2.13.0.
+#
+# facenet-pytorch is intentionally NOT listed: version 2.6.0 pins
+# torch<2.3.0 / torchvision<0.18.0, which conflicts with ZeroGPU's torch 2.13.0
+# (pip ResolutionImpossible -> BUILD_ERROR). app.py installs it at startup with
+# `pip install --no-deps --target <tmp>` before importing it.
+torch==2.13.0
+torchvision==0.28.0

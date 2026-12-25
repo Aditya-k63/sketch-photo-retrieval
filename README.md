@@ -66,7 +66,7 @@ sketch-photo-retrieval/
 ├── scripts/
 │   ├── seed_pgvector.py      manual pgvector seeding
 │   └── deploy_hf_space.py    publish the demo to Hugging Face Spaces
-├── deploy/hf-space/          Space README (front-matter) + Dockerfile
+├── deploy/hf-space/          Gradio app + Space README (front-matter) + requirements
 ├── docker/Dockerfile         CPU inference image
 ├── docker-compose.yml        api + pgvector Postgres
 ├── artifacts/                best_arcface.pt, embeddings npz, metrics.json (gitignored)
@@ -108,39 +108,57 @@ Smoke-test from PowerShell:
 curl.exe -s -X POST "http://127.0.0.1:8000/search?top_k=5" -F "file=@D:\FS2K\sketch\sketch1\sketch0110.jpg"
 ```
 
-## Public demo — Hugging Face Spaces (Docker SDK)
+## Public demo — Hugging Face Spaces (Gradio + ZeroGPU)
+
+Live app: **https://neuronsbyisshu-sketch-photo-retrieval.hf.space** (Space repo:
+`neuronsbyisshu/sketch-photo-retrieval`).
 
 The Space is a **public, licence-safe deployment (Option A)**: it serves the fine-tuned
 model + precomputed test embeddings + metrics, and returns matched identities and cosine
-similarities only. FS2K gallery photos are **not** redistributed, so `photo_url` is `null`
-and `/photo/...` returns 404 there.
+similarities only. FS2K gallery photos are **not** redistributed, so results show no
+thumbnail.
 
-One-time / repeat deploy (needs a Hugging Face account and `hf auth login`, or `HF_TOKEN`):
+Why Gradio: Hugging Face now requires a PRO subscription to create Docker Spaces (and
+Gradio Spaces on free CPU Basic); free personal accounts in good standing can still host
+up to two Gradio Spaces on ZeroGPU. The app runs inference on CPU inside that Space, so
+it never consumes ZeroGPU quota.
+
+One-time / repeat deploy (Hugging Face account + `hf auth login`, or `HF_TOKEN`):
 
 ```powershell
 pip install -e ".[dev,serve,deploy]"
-hf auth login                      # paste a Write token from huggingface.co/settings/tokens
-python scripts\deploy_hf_space.py  # creates/updates <user>/sketch-photo-retrieval
+.\.venv\Scripts\hf.exe auth login   # paste a Write token from huggingface.co/settings/tokens
+python scripts\deploy_hf_space.py   # creates/updates <user>/sketch-photo-retrieval
 ```
 
 `deploy_hf_space.py` validates the local artifacts, assembles `build/hf-space/`
-(`deploy/hf-space/README.md` + `Dockerfile`, `src/`, `pyproject.toml`, `artifacts/`),
-creates the Space, uploads the folder (weights via HF LFS) and prints the app URL.
-Hugging Face then builds the image in the cloud and redeploys on every upload — push
-again with the same command to publish an update. `--staging-only` just prepares the
-folder; `--repo-id` / `--private` override the target.
+(`README.md` with `sdk: gradio`, `app.py`, `requirements.txt`, `src/`, `artifacts/`),
+creates the Gradio Space on `zero-a10g` hardware, uploads the folder (weights via HF LFS)
+and prints the app URL. Re-run after any change to publish an update. `--staging-only`
+just prepares the folder; `--repo-id` / `--private` override the target.
 
-Call it when needed (app URL is printed by the script; free Spaces cold-start in
-~30–60 s after idling):
+Call it when needed (free Spaces cold-start on the first visit after idling):
 
-```powershell
-curl.exe -s -X POST "https://<user>-sketch-photo-retrieval.hf.space/search?top_k=5" `
-  -F "file=@D:\FS2K\sketch\sketch1\sketch0970.jpg"
+```python
+# pip install gradio_client
+from gradio_client import Client, handle_file
+
+client = Client("neuronsbyisshu/sketch-photo-retrieval")
+cards_html, table_md = client.predict(
+    handle_file(r"D:\FS2K\sketch\sketch1\sketch0970.jpg"), 5, api_name="/search"
+)
+print(table_md)
 ```
 
-- UI at `/`, Swagger at `/docs`, `GET /health`, `GET /metrics`
-- Space image runs `VECTOR_BACKEND=memory` and `SERVE_PHOTOS=0`; artifacts are baked into
-  the image at build time (no runtime download)
+- Web UI at `/` (Search + Model & metrics tabs); API endpoint name `/search`
+- Runs `VECTOR_BACKEND=memory` and `SERVE_PHOTOS=0`; weights + embeddings are uploaded
+  with the Space repo (no runtime download)
+- Verified live: `sketch0970.jpg` → top-1 `photo1/image0970`, cosine **0.5362**
+- ZeroGPU build constraints handled in `deploy/hf-space/`: `requirements.txt` pins
+  `torch==2.13.0` + `torchvision==0.28.0` (no `facenet-pytorch`, whose metadata pins
+  `torch<2.3.0`); `app.py` installs `facenet-pytorch==2.6.0` at startup with
+  `pip install --no-deps --target <tmp>` and binds a hidden, never-clicked `@spaces.GPU`
+  stub button (ZeroGPU refuses to start without one; it is never called)
 
 ## Run with Docker + pgvector
 
@@ -188,5 +206,5 @@ Only source code, docs, tests and Docker/CI files are committed to GitHub; `data
 - [x] Phase 2 — baseline: frozen VGGFace2 encoder → embeddings → Rank-1 / Rank-5
 - [x] Phase 3 — domain adaptation: ArcFace + cross-modal alignment fine-tune
 - [x] Phase 4 — evaluation: bootstrap CIs, per-style slices, error analysis, t-SNE
-- [x] Phase 5 — deployment: FastAPI + pgvector + Docker demo
+- [x] Phase 5 — deployment: FastAPI + pgvector + Docker demo, Hugging Face Gradio Space (ZeroGPU free tier, artifacts only)
 - [x] Phase 6 — resume write-up & interview prep
